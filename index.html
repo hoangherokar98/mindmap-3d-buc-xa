@@ -177,6 +177,9 @@
           <button id="btn-calc-lpath" class="btn primary sm" style="flex:1; justify-content:center;">Tính lộ trình tô-pô</button>
           <button id="btn-clear-highlight" class="btn sm">Xóa vệt</button>
         </div>
+        <div id="basic-route-controls" hidden style="margin-top:6px;">
+          <button id="btn-basic-route" type="button" class="btn sm" style="width:100%; justify-content:center;">Lộ trình cơ bản</button>
+        </div>
         <div id="lpath-output" style="margin-top:8px;"></div>
       </div>
 
@@ -286,6 +289,7 @@
         <button id="btn-toggle-mastered" class="btn sm">○ Đánh dấu Đã hiểu</button>
         <button id="btn-feynman" class="btn sm">🧠 Kiểm tra Feynman</button>
         <button id="pwr-collapse-note" class="btn sm" type="button" hidden>Thu gọn nhánh</button>
+        <button id="btn-pin-links" class="btn sm" type="button" aria-pressed="false" aria-keyshortcuts="G" title="Phím G khi đang rê trên nút">Ghim liên kết</button>
         <button id="btn-path-to-this" class="btn sm">🧭 Lộ trình tới đây</button>
       </div>
     </div>
@@ -293,6 +297,10 @@
   </aside>
 
   <!-- Bottom Quick Layer Navigation -->
+  <div id="link-pin-status" class="link-pin-status" hidden>
+    <span id="link-pin-label" role="status"></span>
+    <button id="btn-unpin-links" class="btn sm" type="button" aria-keyshortcuts="Escape">Bỏ ghim</button>
+  </div>
   <div id="bottom-nav" class="bottom-nav"></div>
 
   <!-- Feynman Modal -->

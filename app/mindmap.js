@@ -50,6 +50,7 @@ export function mountMindmap(DATA, { session, createBranchLayout, save }) {
       const state = {
         ...settings,
         pinnedGraphNodeId: null,
+        linkPinId: null,
         activeLayers: new Set(settings.activeLayers),
         activeLinkTypes: new Set(settings.activeLinkTypes),
         activeTags: new Set(settings.activeTags),
@@ -85,9 +86,10 @@ export function mountMindmap(DATA, { session, createBranchLayout, save }) {
 
       function getFilteredGraph() {
         let allowedByLocal = null;
-        if (state.localMode && state.selectedNode) {
-          allowedByLocal = new Set([state.selectedNode.id]);
-          let frontier = [state.selectedNode.id];
+        const localAnchor = state.linkPinId || state.selectedNode?.id;
+        if (state.localMode && localAnchor) {
+          allowedByLocal = new Set([localAnchor]);
+          let frontier = [localAnchor];
           for (let step = 0; step < state.localDepth; step++) {
             const next = [];
             frontier.forEach(uid => {
@@ -128,63 +130,13 @@ export function mountMindmap(DATA, { session, createBranchLayout, save }) {
       }
 
       function getNodeColor(n) {
-        if (state.highlightNodes.size > 0) {
-          if (state.highlightNodes.has(n.id)) {
-            return state.selectedNode && state.selectedNode.id === n.id ? '#ffffff' : '#38bdf8';
-          }
-          return '#334155';
-        }
-        if (state.layout !== 'snowflake' && state.hoveredNode) {
-          const hid = state.hoveredNode.id;
-          if (n.id === hid) return '#ffffff';
-          if (state.layout !== 'concentric') {
-            return neighbors.get(hid).has(n.id) ? layerColors[n.layer] : '#334155';
-          }
-        }
         if (state.gapMode) {
           if (state.mastered[n.id]) return '#34d399';
           if (isNodeReady(n)) return '#38bdf8';
           return '#7f1d1d';
         }
-        if (state.selectedNode && state.selectedNode.id === n.id) return '#ffffff';
         if (state.mastered[n.id]) return '#34d399';
         return state.layout === 'snowflake' && n.layer ? tagColor[n.tags[0]] : layerColors[n.layer];
-      }
-
-      function getLinkColor(l) {
-        const s = typeof l.source === 'object' ? l.source.id : l.source;
-        const t = typeof l.target === 'object' ? l.target.id : l.target;
-        if (state.highlightLinks.size > 0) {
-          return state.highlightLinks.has(l) ? '#38bdf8' : '#1e293b';
-        }
-        if (state.hoveredNode && state.layout !== 'concentric') {
-          const hid = state.hoveredNode.id;
-          if (s === hid || t === hid) return linkTypeColor[l.type] || '#38bdf8';
-          return '#1e293b';
-        }
-        return linkTypeColor[l.type] || '#64748b';
-      }
-
-      function getLinkWidth(l) {
-        if (state.highlightLinks.has(l)) return 2.4;
-        if (state.hoveredNode) {
-          const s = typeof l.source === 'object' ? l.source.id : l.source;
-          const t = typeof l.target === 'object' ? l.target.id : l.target;
-          if (s === state.hoveredNode.id || t === state.hoveredNode.id) return 1.8;
-          return 0.2;
-        }
-        return l.type === 'depends-on' ? 0.55 : 0.9;
-      }
-
-      function getParticleCount(l) {
-        if (!state.showParticles) return 0;
-        if (state.highlightLinks.has(l)) return 4;
-        if (state.hoveredNode) {
-          const s = typeof l.source === 'object' ? l.source.id : l.source;
-          const t = typeof l.target === 'object' ? l.target.id : l.target;
-          return (s === state.hoveredNode.id || t === state.hoveredNode.id) ? 3 : 0;
-        }
-        return l.type === 'depends-on' ? 0 : 1;
       }
 
       function formatTooltipHtml(n) {
@@ -320,9 +272,9 @@ export function mountMindmap(DATA, { session, createBranchLayout, save }) {
       branch.kind = META.branchLayout;
 
       const container = document.getElementById('graph-container');
-      const Graph = createGraph(container, { state, nodeById, neighbors, linkTypeColor, branch,
-        getNodeColor, getLinkColor, makeNodeCardSprite, createPillSpriteTexture, formatTooltipHtml,
-        refreshAppearance, releasePin, syncSettings: scheduleSave });
+      const Graph = createGraph(container, { state, nodeById, linkTypeColor, branch,
+        getNodeColor, makeNodeCardSprite, createPillSpriteTexture, formatTooltipHtml,
+        refreshAppearance, releasePin, syncSettings: scheduleSave, setShellFocus });
       Graph.onNodeHover(node => {
         if (state.hoveredNode === node) return;
         state.hoveredNode = node || null;
@@ -444,6 +396,12 @@ export function mountMindmap(DATA, { session, createBranchLayout, save }) {
         });
       }
 
+      function setShellFocus(focused) {
+        for (const { material, userData } of shellGroup.children) {
+          material.opacity = userData.layer === 0 ? (focused ? 0.05 : 0.16) : (focused ? 0.016 : 0.065);
+        }
+      }
+
       function refreshAppearance() { Graph.refresh(); }
 
       function updateGraphData() {
@@ -459,9 +417,14 @@ export function mountMindmap(DATA, { session, createBranchLayout, save }) {
           title.textContent = document.getElementById('layout-mode').selectedOptions[0].textContent;
         }
         branch.sync();
-        const g = getFilteredGraph();
+        let g = getFilteredGraph();
+        if (state.linkPinId && !g.nodes.some(node => node.id === state.linkPinId)) {
+          clearLinkPin();
+          if (state.localMode) g = getFilteredGraph();
+        }
         branch.update(g.nodes);
         Graph.graphData(g);
+        syncLinkPin();
         applyLayoutForces();
         updateProgressUI();
       }
@@ -477,7 +440,50 @@ export function mountMindmap(DATA, { session, createBranchLayout, save }) {
         return true;
       }
 
+      function syncLinkPin() {
+        const status = document.getElementById('link-pin-status');
+        const button = document.getElementById('btn-pin-links');
+        const pinned = nodeById.get(state.linkPinId);
+        const selectedIsPinned = Boolean(pinned && pinned.id === state.selectedNode?.id);
+        status.hidden = !pinned;
+        const label = document.getElementById('link-pin-label');
+        label.textContent = pinned ? 'Đang ghim ' + pinned.name : '';
+        label.title = pinned?.name || '';
+        button.textContent = selectedIsPinned ? 'Bỏ ghim liên kết' : 'Ghim liên kết';
+        button.setAttribute('aria-pressed', String(selectedIsPinned));
+        button.classList.toggle('active', selectedIsPinned);
+        button.disabled = !state.selectedNode || !Graph.graphData().nodes.includes(state.selectedNode);
+      }
+
+      function clearLinkPin() {
+        if (!state.linkPinId) return false;
+        state.linkPinId = null;
+        syncLinkPin();
+        return true;
+      }
+
+      function updateLinkPinAppearance() {
+        if (state.localMode) updateGraphData();
+        else refreshAppearance();
+      }
+
+      function unpinLinks() {
+        if (clearLinkPin()) updateLinkPinAppearance();
+      }
+
+      function toggleLinkPin(node) {
+        if (node?.id === state.linkPinId) {
+          unpinLinks();
+        } else if (node && Graph.graphData().nodes.includes(node)) {
+          state.pinnedGraphNodeId = null;
+          state.linkPinId = node.id;
+          syncLinkPin();
+          updateLinkPinAppearance();
+        }
+      }
+
       function resetCamera(clearFilters = true) {
+        if (clearFilters !== false) unpinLinks();
         if (state.layout === 'snowflake') {
           if (releasePin()) refreshAppearance();
           if (clearFilters !== false && branch.clear()) updateGraphData();
@@ -539,6 +545,7 @@ export function mountMindmap(DATA, { session, createBranchLayout, save }) {
 
       function renderNotePanel(n) {
         if (!n) return;
+        syncLinkPin();
         const lMeta = META.layers[n.layer];
         document.getElementById('note-id-line').textContent = `${n.id} • ${lMeta.short} (${lMeta.name}) • ${META.signalStages[n.signalStage] || tagName[n.branch] || ""}`;
         document.getElementById('note-title').textContent = n.name;
@@ -818,6 +825,7 @@ export function mountMindmap(DATA, { session, createBranchLayout, save }) {
         document.getElementById('stat-mastered').textContent = Math.round((mCount / total) * 100) + '%';
         document.getElementById('stat-ready').textContent = rCount;
         document.getElementById('stat-due').textContent = dueCount;
+        updateBasicRouteProgress();
 
         for (let k = 0; k <= 6; k++) {
           const inLayer = allNodes.filter(n => n.layer === k);
@@ -884,9 +892,9 @@ export function mountMindmap(DATA, { session, createBranchLayout, save }) {
       });
 
       const openTopicMindmap = createTopicMindmap({ meta: META, allNodes, nodeById, state, selectNode });
-      const { computeLearningPath, computePathAB, openFeynman, buildFlashcardQueue, rateFlashcard } = createStudyTools({
-        state, nodeById, allNodes, allLinks, outgoingLinks, incomingLinks, layerColors, linkTypeColor,
-        isNodeReady, refreshAppearance, selectNode, flyToNode, showToast, persistState, updateProgressUI
+      const { computeLearningPath, showBasicRoute, updateBasicRouteProgress, computePathAB, openFeynman, buildFlashcardQueue, rateFlashcard } = createStudyTools({
+        state, nodeById, allNodes, allLinks, outgoingLinks, incomingLinks, layerColors, linkTypeColor, basicRoute: META.basicRoute,
+        isNodeReady, refreshAppearance, selectNode, flyToNode, showToast, persistState, updateProgressUI, beforeStudyHighlight: unpinLinks
       });
 
       // Wire up all UI event listeners
@@ -904,6 +912,20 @@ export function mountMindmap(DATA, { session, createBranchLayout, save }) {
       });
       document.getElementById('btn-reset-cam').addEventListener('click', resetCamera);
       document.getElementById('btn-dive-core').addEventListener('click', diveIntoCore);
+      document.getElementById('btn-pin-links').addEventListener('click', () => toggleLinkPin(state.selectedNode));
+      document.getElementById('btn-unpin-links').addEventListener('click', unpinLinks);
+      document.addEventListener('keydown', event => {
+        if (event.defaultPrevented || event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
+            event.target.closest?.('input, textarea, select, [contenteditable]') ||
+            document.querySelector('dialog[open], .modal-backdrop.open')) return;
+        if (event.key === 'Escape') {
+          unpinLinks();
+        } else if (event.key.toLowerCase() === 'g') {
+          const node = state.hoveredNode || (document.getElementById('right-panel').classList.contains('open') ? state.selectedNode : null);
+          if (node) toggleLinkPin(node);
+          else if (state.linkPinId) unpinLinks();
+        }
+      });
 
       const tabs = Array.from(document.querySelectorAll('.panel-tab'));
       tabs.forEach((tab, index) => {
@@ -935,6 +957,7 @@ export function mountMindmap(DATA, { session, createBranchLayout, save }) {
       function switchLayout(layout) {
         settings.views[state.layout] = snapshotView();
         releasePin();
+        clearLinkPin();
         state.hoveredNode = null;
         state.layout = layout;
         const view = settings.views[layout];
@@ -1057,12 +1080,17 @@ export function mountMindmap(DATA, { session, createBranchLayout, save }) {
       document.getElementById('btn-calc-lpath').addEventListener('click', () => {
         computeLearningPath(document.getElementById('path-target-select').value);
       });
+      document.getElementById('basic-route-controls').hidden = !META.basicRoute?.length;
+      document.getElementById('btn-basic-route').addEventListener('click', showBasicRoute);
       document.getElementById('btn-clear-highlight').addEventListener('click', () => {
         state.highlightNodes.clear();
         state.highlightLinks.clear();
-        document.getElementById('lpath-output').innerHTML = '';
+        const learningPath = document.getElementById('lpath-output');
+        learningPath.innerHTML = '';
+        delete learningPath.dataset.route;
         document.getElementById('ab-output').innerHTML = '';
-        refreshAppearance();
+        if (clearLinkPin()) updateLinkPinAppearance();
+        else refreshAppearance();
       });
       document.getElementById('btn-calc-ab').addEventListener('click', () => {
         computePathAB(document.getElementById('ab-start').value, document.getElementById('ab-end').value);

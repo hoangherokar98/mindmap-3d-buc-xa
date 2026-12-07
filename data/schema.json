@@ -14,6 +14,7 @@
         "shortTitle": { "type": "string" },
         "branchLayout": { "enum": ["snowflake", "tree"] },
         "defaultLayout": { "enum": ["concentric", "snowflake", "signal", "cluster", "free"] },
+        "basicRoute": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
         "signalStages": { "type": "array", "items": { "type": "string" } },
         "tags": { "type": "array", "items": { "$ref": "#/$defs/topic" } },
         "linkTypes": { "type": "array", "items": { "$ref": "#/$defs/linkType" } }

@@ -1,8 +1,9 @@
 import { makeGraphHoverBrief, graphHoverNeighborhood, indexConcentricBranches, concentricHoverTrail } from './hover.js';
 import { createParticles } from './particles.js';
+import { createFocusLines } from './focus-lines.js';
 
-      export function createGraph(el, { state, nodeById, neighbors, linkTypeColor, branch,
-  getNodeColor, getLinkColor, makeNodeCardSprite, createPillSpriteTexture, formatTooltipHtml, refreshAppearance, releasePin, syncSettings }) {
+      export function createGraph(el, { state, nodeById, linkTypeColor, branch,
+  getNodeColor, makeNodeCardSprite, createPillSpriteTexture, formatTooltipHtml, refreshAppearance, releasePin, syncSettings, setShellFocus }) {
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 1, 8000);
         camera.position.set(0, 180, 980);
@@ -127,6 +128,8 @@ import { createParticles } from './particles.js';
         let drawnCardLabels;
         let lastFrame = 0;
         const endpoint = id => typeof id === 'object' ? id : nodeById.get(id);
+        const focusLines = createFocusLines(THREE, endpoint, camera.near);
+        focusLines.resize(window.innerWidth, window.innerHeight);
         const pointScale = () => window.innerHeight * renderer.getPixelRatio() * camera.projectionMatrix.elements[5] * 1.7;
         let simAlpha = 1.0;
         let customForceFn = null;
@@ -153,7 +156,7 @@ import { createParticles } from './particles.js';
               syncSettings();
             } else if (hit && onClickCb) {
               const snowflakeActive = state.layout === 'snowflake';
-              if (snowflakeActive) {
+              if (snowflakeActive && !state.linkPinId) {
                 state.pinnedGraphNodeId = hit.id;
                 hoverBrief.move(null);
               }
@@ -279,10 +282,12 @@ import { createParticles } from './particles.js';
           const geo = new THREE.BufferGeometry();
           geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3).setUsage(THREE.DynamicDrawUsage));
           geo.setAttribute('color', new THREE.BufferAttribute(colArr, 3).setUsage(THREE.DynamicDrawUsage));
+          geo.setDrawRange(0, 0);
+          renderedLinks = [];
           const mat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.42 });
           lineSegments = new THREE.LineSegments(geo, mat);
           lineSegments.frustumCulled = false;
-          linksGroup.add(lineSegments);
+          linksGroup.add(lineSegments, focusLines.mesh);
           linesDirty = true;
           particles = state.layout === 'snowflake' ? null : createParticles(THREE, curData.links, endpoint, linkTypeColor, pointScale());
           if (particles) particlesGroup.add(particles.points);
@@ -290,68 +295,71 @@ import { createParticles } from './particles.js';
         }
 
         function syncVisuals() {
-          const snowflakeActive = state.layout === 'snowflake';
-          const concentricActive = state.layout === 'concentric';
-          const trail = concentricActive && !state.highlightNodes.size && !state.highlightLinks.size
-            ? concentricHoverTrail(state.hoveredNode?.id, visibleIds, curData.links, concentricRoutes)
-            : null;
-          hoverPreview = null;
-          if (snowflakeActive) {
-            if (state.pinnedGraphNodeId && !visibleIds.has(state.pinnedGraphNodeId)) state.pinnedGraphNodeId = null;
-            hoverPreview = graphHoverNeighborhood(state.pinnedGraphNodeId || state.hoveredNode?.id, visibleIds, curData.links);
-            if (hoverPreview) branch.expand(hoverPreview, curData.nodes);
+          const branchLayout = state.layout === 'snowflake';
+          const concentric = state.layout === 'concentric';
+          const studyRoute = !state.linkPinId && curData.nodes.some(node => state.highlightNodes.has(node.id));
+          if (branchLayout && state.pinnedGraphNodeId && !visibleIds.has(state.pinnedGraphNodeId)) state.pinnedGraphNodeId = null;
+          const activeId = state.linkPinId || (branchLayout && state.pinnedGraphNodeId) || state.hoveredNode?.id;
+          let focus = null;
+          if (studyRoute) {
+            focus = { nodes: state.highlightNodes, edges: state.highlightLinks };
+          } else if (concentric) {
+            focus = concentricHoverTrail(activeId, visibleIds, curData.links, concentricRoutes);
+          } else {
+            focus = graphHoverNeighborhood(activeId, visibleIds, curData.links);
           }
-          if (!hoverPreview) hoverBrief.move(null);
-          let nextLinks = hoverPreview ? [...hoverPreview.edges] : curData.links;
-          if (snowflakeActive && branch.kind === 'tree') nextLinks = nextLinks.filter(link => link.type !== 'branch');
-          if (nextLinks.length !== renderedLinks.length || nextLinks.some((link, i) => link !== renderedLinks[i])) linesDirty = true;
-          renderedLinks = nextLinks;
-          branch.style(snowflakeGroup, hoverPreview);
-          const dimForHover = !snowflakeActive && !concentricActive && state.hoveredNode;
-          const dimmed = !hoverPreview && (dimForHover || state.highlightNodes.size > 0);
-          curData.nodes.forEach(n => {
-            const m = nodeMeshes.get(n.id);
-            if (!m) return;
-            m.visible = !hoverPreview || hoverPreview.nodes.has(n.id);
-            const colStr = getNodeColor(n);
-            const isSelected = (state.selectedNode && state.selectedNode.id === n.id) || (state.hoveredNode && state.hoveredNode.id === n.id);
-            const isFocus = !dimmed ||
-              (state.highlightNodes.has(n.id)) ||
-              (state.hoveredNode && (n.id === state.hoveredNode.id || neighbors.get(state.hoveredNode.id).has(n.id)));
-            const onTrail = trail?.nodes.has(n.id);
-            const fade = trail && !onTrail ? 0.68 : 1;
-            if (m.isSprite) {
-              const entry = createPillSpriteTexture(n, colStr, isSelected || onTrail || state.highlightNodes.has(n.id), !isFocus);
-              if (m.material.map !== entry.tex) m.material.map = entry.tex;
-              m.material.opacity = (isFocus ? 0.98 : 0.22) * fade;
-              const sc = (m.userData.baseH || 20) * (isSelected ? 1.22 : 1.0);
-              m.scale.set(sc * entry.aspect, sc, 1);
+          hoverPreview = branchLayout && !studyRoute ? focus : null;
+          if (hoverPreview) branch.expand(hoverPreview, curData.nodes);
+          if (!hoverPreview && !studyRoute) hoverBrief.move(null);
+
+          const nativeBranch = link => branchLayout && branch.kind === 'tree' && link.type === 'branch';
+          const backgroundLinks = !branchLayout ? curData.links
+            : branch.scope.crossLinks ? curData.links.filter(link => !nativeBranch(link)) : [];
+          const focusedLinks = focus ? curData.links.filter(link => focus.edges.has(link) && (studyRoute || !nativeBranch(link))) : [];
+          const backgroundChanged = backgroundLinks.length !== renderedLinks.length ||
+            backgroundLinks.some((link, index) => link !== renderedLinks[index]);
+          if (focusLines.focus(focusedLinks, studyRoute) || backgroundChanged) linesDirty = true;
+          renderedLinks = backgroundLinks;
+          branch.style(snowflakeGroup, hoverPreview, studyRoute ? focus.nodes : null);
+          setShellFocus(Boolean(focus));
+
+          curData.nodes.forEach(node => {
+            const mesh = nodeMeshes.get(node.id);
+            const inFocus = Boolean(focus?.nodes.has(node.id));
+            const selected = state.selectedNode?.id === node.id;
+            const active = focus?.id === node.id || selected;
+            const foreground = inFocus || active;
+            const dimmed = Boolean(focus && !foreground);
+            const color = active ? '#ffffff' : studyRoute && inFocus ? '#72e4ff' : getNodeColor(node);
+            mesh.visible = !hoverPreview || inFocus;
+            if (mesh.isSprite) {
+              const entry = createPillSpriteTexture(node, color, foreground, dimmed);
+              if (mesh.material.map !== entry.tex) mesh.material.map = entry.tex;
+              mesh.material.opacity = dimmed ? 0.48 : 0.99;
+              mesh.material.depthTest = !branchLayout && !foreground;
+              mesh.renderOrder = foreground ? (active ? 8 : 7) : branchLayout ? (node.layer === 0 ? 6 : 4) : 0;
+              const size = mesh.userData.baseH * (active ? 1.24 : inFocus ? 1.10 : 1);
+              mesh.scale.set(size * entry.aspect, size, 1);
             } else {
-              const col = new THREE.Color(colStr);
-              m.material.color.copy(col);
-              m.material.emissive.copy(col);
-              m.material.opacity = (isFocus ? 0.96 : 0.18) * fade;
-              m.material.emissiveIntensity = (n.layer === 0 || isSelected) ? 0.65 : onTrail ? 0.45 : (isFocus ? 0.28 : 0.05);
+              mesh.material.color.set(color);
+              mesh.material.emissive.set(color);
+              mesh.material.opacity = dimmed ? 0.2 : 0.98;
+              mesh.material.emissiveIntensity = active ? 0.72 : inFocus ? 0.52 : node.layer === 0 ? 0.55 : 0.28;
             }
           });
-          if (lineSegments) {
-            const colAttr = lineSegments.geometry.attributes.color;
-            const highlightColor = trail ? new THREE.Color('#ffffff') : null;
+          lineSegments.material.opacity = focus ? 0.085 : 0.42;
+          if (backgroundChanged) {
+            const colors = lineSegments.geometry.attributes.color;
             lineSegments.geometry.setDrawRange(0, renderedLinks.length * 2);
-            renderedLinks.forEach((l, i) => {
-              const c = new THREE.Color(hoverPreview ? (linkTypeColor[l.type] || '#98b3cf') : getLinkColor(l));
-              if (trail) {
-                if (trail.edges.has(l)) c.lerp(highlightColor, 0.45);
-                else c.multiplyScalar(0.46);
-              }
-              colAttr.setXYZ(i * 2, c.r, c.g, c.b);
-              colAttr.setXYZ(i * 2 + 1, c.r, c.g, c.b);
+            renderedLinks.forEach((link, index) => {
+              const color = new THREE.Color(linkTypeColor[link.type] || '#64748b');
+              colors.setXYZ(index * 2, color.r, color.g, color.b);
+              colors.setXYZ(index * 2 + 1, color.r, color.g, color.b);
             });
-            colAttr.needsUpdate = true;
+            colors.needsUpdate = true;
           }
-          particles?.fade(trail?.edges);
-          particlesGroup.visible = state.showParticles && !hoverPreview;
-          linksGroup.visible = Boolean(hoverPreview) || state.layout !== 'snowflake' || branch.scope.crossLinks || state.highlightLinks.size > 0;
+          particlesGroup.visible = state.showParticles && !focus;
+          linksGroup.visible = renderedLinks.length > 0 || focusLines.mesh.visible;
         }
 
         const routeMapDialog = document.getElementById('route-map');
@@ -410,7 +418,8 @@ import { createParticles } from './particles.js';
             simAlpha *= 0.96;
           }
 
-          if (linesDirty && lineSegments && linksGroup.visible) {
+          if (linesDirty && lineSegments) {
+            focusLines.update();
             const posAttr = lineSegments.geometry.attributes.position;
             renderedLinks.forEach((l, i) => {
               const s = endpoint(l.source);
@@ -435,7 +444,7 @@ import { createParticles } from './particles.js';
             camera.lookAt(target);
             spherical.setFromVector3(camera.position.clone().sub(target));
             if (k >= 1) camAnim = null;
-          } else if (!reducedMotion.matches && !isDragging && !state.hoveredNode && !state.selectedNode && state.layout === 'concentric') {
+          } else if (!reducedMotion.matches && !isDragging && !state.hoveredNode && !state.selectedNode && !state.linkPinId && state.layout === 'concentric') {
             spherical.theta += 0.0007;
             camera.position.copy(target).add(new THREE.Vector3().setFromSpherical(spherical));
             camera.lookAt(target);
@@ -467,7 +476,7 @@ import { createParticles } from './particles.js';
             return api;
           },
           width: (w) => { renderer.setSize(w, window.innerHeight); camera.aspect = w / window.innerHeight; camera.updateProjectionMatrix(); return api; },
-          height: (h) => { renderer.setSize(window.innerWidth, h); camera.aspect = window.innerWidth / h; camera.updateProjectionMatrix(); particles?.resize(pointScale()); return api; },
+          height: (h) => { renderer.setSize(window.innerWidth, h); camera.aspect = window.innerWidth / h; camera.updateProjectionMatrix(); focusLines.resize(window.innerWidth, h); particles?.resize(pointScale()); return api; },
           onNodeHover: (cb) => { onHoverCb = cb; return api; },
           onNodeClick: (cb) => { onClickCb = cb; return api; },
           refresh: () => { syncVisuals(); return api; }

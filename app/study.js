@@ -1,7 +1,7 @@
 import { escapeHTML } from './data.js';
 
 export function createStudyTools({ state, nodeById, allNodes, allLinks, outgoingLinks, incomingLinks, layerColors, linkTypeColor,
-  isNodeReady, refreshAppearance, selectNode, flyToNode, showToast, persistState, updateProgressUI }) {
+  isNodeReady, refreshAppearance, selectNode, flyToNode, showToast, persistState, updateProgressUI, basicRoute = [], beforeStudyHighlight = () => {} }) {
       function computeLearningPath(targetId) {
         const needed = new Set();
         function collect(id) {
@@ -40,32 +40,63 @@ export function createStudyTools({ state, nodeById, allNodes, allLinks, outgoing
           });
         }
 
+        highlightLearningPath(order, link => link.type === 'depends-on');
+        renderLearningPath(order, 'topo');
+        showToast(`Đã tính lộ trình ${order.length} bước từ vỏ L6 vào ${nodeById.get(targetId).id}`);
+      }
+
+      function showBasicRoute() {
+        if (!basicRoute.length) return;
+        highlightLearningPath(basicRoute, link => link.type !== 'branch');
+        renderLearningPath(basicRoute, 'basic');
+      }
+
+      function highlightLearningPath(order, includeLink) {
+        beforeStudyHighlight();
         state.highlightNodes = new Set(order);
         state.highlightLinks = new Set(allLinks.filter(l => {
           const s = typeof l.source === 'object' ? l.source.id : l.source;
           const t = typeof l.target === 'object' ? l.target.id : l.target;
-          return l.type === 'depends-on' && state.highlightNodes.has(s) && state.highlightNodes.has(t);
+          return includeLink(l) && state.highlightNodes.has(s) && state.highlightNodes.has(t);
         }));
         refreshAppearance();
+      }
 
+      function renderLearningPath(order, mode) {
         const out = document.getElementById('lpath-output');
-        out.innerHTML = `<div style="font-size:11.5px;color:var(--accent);margin-bottom:6px;">
-          Lộ trình từ vỏ ngoài → đích gồm <strong>${order.length}</strong> bước (đã tô sáng 3D):
-        </div>` + order.map((id, i) => {
+        const isBasic = mode === 'basic';
+        const heading = isBasic
+          ? `Lộ trình cơ bản · <strong>${order.length}</strong> bước`
+          : `Lộ trình từ vỏ ngoài → đích gồm <strong>${order.length}</strong> bước (đã tô sáng 3D):`;
+        out.dataset.route = mode;
+        out.innerHTML = `<div style="font-size:11.5px;color:var(--accent);margin-bottom:6px;">${heading}</div>` + order.map((id, i) => {
           const n = nodeById.get(id);
           const done = state.mastered[id];
-          return `<div class="path-step" data-jump="${id}">
-            <div class="step-num" style="background:${done ? '#34d399' : layerColors[n.layer]};color:#0b0e14;">${i + 1}</div>
-            <div style="flex:1;min-width:0;">
-              <div style="font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">[L${n.layer}] ${escapeHTML(n.name)}</div>
-              <div style="font-size:10px;color:var(--muted);">${done ? '✓ Đã hiểu' : (isNodeReady(n) ? '★ Sẵn sàng học' : 'Chờ bước trước')}</div>
-            </div>
-          </div>`;
+          const status = done ? '✓ Đã hiểu' : (isBasic ? '' : (isNodeReady(n) ? '★ Sẵn sàng học' : 'Chờ bước trước'));
+          return `<button type="button" class="path-step" data-jump="${id}">
+            <span class="step-num" style="background:${done ? '#34d399' : layerColors[n.layer]};color:#0b0e14;">${i + 1}</span>
+            <span style="flex:1;min-width:0;">
+              <span style="display:block;font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">[L${n.layer}] ${escapeHTML(n.name)}</span>
+              <span class="path-step-status" style="display:block;font-size:10px;color:var(--muted);">${status}</span>
+            </span>
+          </button>`;
         }).join('');
         out.querySelectorAll('.path-step').forEach(el => {
           el.addEventListener('click', () => selectNode(nodeById.get(el.dataset.jump), true));
         });
-        showToast(`Đã tính lộ trình ${order.length} bước từ vỏ L6 vào ${nodeById.get(targetId).id}`);
+        if (isBasic) updateBasicRouteProgress();
+      }
+
+      function updateBasicRouteProgress() {
+        const out = document.getElementById('lpath-output');
+        if (out.dataset.route !== 'basic') return;
+        const nextId = basicRoute.find(id => !state.mastered[id]);
+        for (const step of out.querySelectorAll('.path-step')) {
+          const id = step.dataset.jump;
+          const done = state.mastered[id];
+          step.querySelector('.step-num').style.background = done ? '#34d399' : layerColors[nodeById.get(id).layer];
+          step.querySelector('.path-step-status').textContent = done ? '✓ Đã hiểu' : id === nextId ? '★ Bước tiếp theo' : '';
+        }
       }
 
       function computePathAB(startId, endId) {
@@ -104,6 +135,7 @@ export function createStudyTools({ state, nodeById, allNodes, allLinks, outgoing
         }
         pathNodes.unshift(startId);
 
+        beforeStudyHighlight();
         state.highlightNodes = new Set(pathNodes);
         state.highlightLinks = new Set(pathLinks);
         refreshAppearance();
@@ -185,5 +217,5 @@ export function createStudyTools({ state, nodeById, allNodes, allLinks, outgoing
       }
 
 
-  return { computeLearningPath, computePathAB, openFeynman, buildFlashcardQueue, rateFlashcard };
+  return { computeLearningPath, showBasicRoute, updateBasicRouteProgress, computePathAB, openFeynman, buildFlashcardQueue, rateFlashcard };
 }

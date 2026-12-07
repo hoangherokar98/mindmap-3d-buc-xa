@@ -25,6 +25,7 @@ Mỗi bộ có một tệp trong `data/`. Để thêm một bộ có sẵn cho m
 
 - `nodes` có tối thiểu `id`, `name`, `layer`. Mỗi bộ có đúng một nút tâm L0. Các lớp hợp lệ từ 0 đến 6. `id` duy nhất trong bộ và dùng chữ, số, dấu gạch, gạch dưới, chấm hoặc hai chấm.
 - `links` dùng `source`, `target`, `type`, `label`. `prereqs` là danh sách mã các nút cần học trước. Cả liên kết và tiên quyết phải trỏ tới các mã đã có. Tiên quyết cần tạo lộ trình có thứ tự học.
+- `meta.basicRoute` có thể khai báo danh sách mã nút theo thứ tự bài nhập môn để bật nút **Lộ trình cơ bản**.
 - `meta.branchLayout` chọn `snowflake` hoặc `tree`. Với `tree`, mỗi nút ngoài tâm cần `branch` và `parentId`. Nút cha nằm ở lớp thấp hơn. Ngoài tâm, nút cha và nút con cùng một nhánh.
 - Có thể thêm `essence`, `definition`, `formula`, `example`, `misconception`, `explain`, `quiz`, `tags` và `en`. `data/schema.json` mô tả cấu trúc; trình nhập kiểm tra thêm mã trùng, liên kết, nút cha và vòng lặp tiên quyết.
 

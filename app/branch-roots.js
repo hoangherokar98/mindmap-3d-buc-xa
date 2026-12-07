@@ -496,22 +496,24 @@ export function createRootLayout(context, settings) {
         };
       }
 
-      function styleSnowflakePreview(group, preview) {
+      function styleSnowflakePreview(group, preview, routeNodes) {
         group.visible = state.layout === 'snowflake';
         if (!group.visible) return;
         const { stems, twigs } = group.userData;
+        const routeTopics = routeNodes ? new Set([...routeNodes].map(id => nodeById.get(id)?.branch)) : null;
         for (const { id, mesh, label, reachesCore } of stems) {
           const primary = !preview || preview.mainTopic === id;
           if (mesh) {
             mesh.visible = preview ? primary || preview.sideTopics.has(id) : reachesCore;
-            mesh.material.opacity = primary ? 0.76 : 0.18;
+            mesh.material.opacity = routeTopics ? (routeTopics.has(id) ? 0.32 : 0.08) : preview ? (primary ? 0.9 : 0.18) : 0.76;
           }
           label.visible = primary;
+          label.material.opacity = routeTopics && !routeTopics.has(id) ? 0.22 : 1;
         }
         for (const { id, mesh, shown } of twigs) {
           const primary = preview?.mainPath.has(id);
           mesh.visible = preview ? primary || preview.sidePath.has(id) : shown;
-          mesh.material.opacity = preview ? primary ? 0.84 : 0.18 : 0.7;
+          mesh.material.opacity = routeNodes ? (routeNodes.has(id) ? 0.36 : 0.08) : preview ? (primary ? 0.94 : 0.18) : 0.7;
         }
       }
 

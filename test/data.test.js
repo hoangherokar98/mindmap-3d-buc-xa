@@ -16,6 +16,18 @@ test('Both built-in datasets keep their original graph sizes and branch layouts'
   }
 });
 
+test('Preserves the authored PWR introductory order and rejects invalid route steps', async () => {
+  const pwr = normalizeDataset(JSON.parse(await readFile(input('pwr'), 'utf8')));
+  const steps = pwr.meta.basicRoute;
+  assert.deepEqual(steps.slice(0, 5), ['n6_nucleus', 'n6_neutron_prop', 'n4_fission', 'n5_micro_xs', 'n5_macro_xs']);
+  assert.equal(steps.at(-1), pwr.meta.rootId);
+  assert.ok(steps.length < pwr.nodes.length);
+  const nodes = [{ id:'root', name:'Tâm', layer:0 }];
+  assert.deepEqual(normalizeDataset({nodes}).meta.basicRoute, []);
+  assert.throws(() => normalizeDataset({nodes, meta:{basicRoute:['missing']}}), /chưa tồn tại/);
+  assert.throws(() => normalizeDataset({nodes, meta:{basicRoute:['root','root']}}), /không trùng/);
+});
+
 test('Rejects duplicates, dangling links and prerequisite cycles before changing anything', () => {
   const root = { id:'root', name:'Tâm', layer:0 };
   assert.throws(() => normalizeDataset({nodes:[root,root]}), /trùng/);

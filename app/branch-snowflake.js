@@ -247,30 +247,36 @@ export function createSnowflakeLayout(context, settings) {
         };
       }
 
-      function styleSnowflakePreview(group, preview) {
+      function styleSnowflakePreview(group, preview, routeNodes) {
         group.visible = state.layout === 'snowflake';
         if (!group.visible) return;
         for (const { userData } of group.children) {
           const { stem, label, joints } = userData.trunk;
           let showsRoute = false;
+          let highlightedTopic = false;
           for (const { joint, twigStem, leafStems } of joints) {
             let showsTwig = false;
             let primaryTwig = false;
+            let highlightedTwig = false;
             for (const { id, stem: leafStem } of leafStems) {
               const primaryLeaf = preview?.mainCards.has(id);
               leafStem.visible = !preview || preview.nodes.has(id);
-              leafStem.material.opacity = !preview ? 0.53 : primaryLeaf ? 0.76 : 0.18;
+              const highlighted = Boolean(routeNodes?.has(id));
+              leafStem.material.opacity = routeNodes ? (highlighted ? 0.34 : 0.08) : !preview ? 0.53 : primaryLeaf ? 0.86 : 0.18;
+              highlightedTwig ||= highlighted;
               showsTwig ||= leafStem.visible;
               primaryTwig ||= Boolean(primaryLeaf);
             }
             joint.visible = showsTwig;
-            twigStem.material.opacity = !preview ? 0.67 : primaryTwig ? 0.82 : 0.18;
+            twigStem.material.opacity = routeNodes ? (highlightedTwig ? 0.32 : 0.08) : !preview ? 0.67 : primaryTwig ? 0.9 : 0.18;
+            highlightedTopic ||= highlightedTwig;
             showsRoute ||= showsTwig;
           }
           const primary = !preview || label.userData.topic === preview.mainTopic;
           stem.visible = showsRoute;
-          stem.material.opacity = primary ? 0.86 : 0.18;
+          stem.material.opacity = routeNodes ? (highlightedTopic ? 0.3 : 0.08) : primary ? 0.86 : 0.18;
           label.visible = primary;
+          label.material.opacity = routeNodes && !highlightedTopic ? 0.22 : 1;
         }
       }
 

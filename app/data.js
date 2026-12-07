@@ -114,6 +114,12 @@ export function normalizeDataset(input, fallbackId = 'mindmap') {
       `Rễ cây cần nút cha của ${node.id} ở lớp thấp hơn và cùng nhánh.`);
   }
   checkPrerequisites(nodes, byId);
+  const basicRoute = meta.basicRoute ?? [];
+  check(Array.isArray(basicRoute) && new Set(basicRoute).size === basicRoute.length,
+    'Lộ trình cơ bản phải là danh sách mã nút không trùng.');
+  for (const step of basicRoute) {
+    check(typeof step === 'string' && byId.has(step), 'Lộ trình cơ bản có mã nút chưa tồn tại.');
+  }
 
   const typeMap = new Map();
   const types = Array.isArray(meta.linkTypes) ? meta.linkTypes : Object.entries(isRecord(input.linkTypes) ? input.linkTypes : {})
@@ -162,6 +168,7 @@ export function normalizeDataset(input, fallbackId = 'mindmap') {
       branchLayout: tree ? 'tree' : 'snowflake',
       axisLabel: text(meta.axisLabel, 'Trục Z: 7 lớp kiến thức (L6 → L0)'),
       signalStages: list(meta.signalStages).filter(stage => text(stage)),
+      basicRoute: [...basicRoute],
       layers, tags: [...tags.values()], linkTypes: [...typeMap.values()]
     },
     nodes, links
