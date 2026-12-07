@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>Mindmap kiến thức</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="assets/mindmap.css">
+  <link rel="stylesheet" href="assets/library.css">
+  <script defer src="vendor/three-r128.min.js"></script>
+  <script type="module" src="app/main.js"></script>
+</head>
+<body>
+  <p id="startup-message" role="status">Để mở web từ thư mục, chạy start.cmd rồi mở địa chỉ hiện trên cửa sổ lệnh.</p>
+
+  <div id="graph-container"></div>
+  <noscript>
+    <div class="graph-startup-status">
+      <strong>Cần JavaScript để hiển thị sơ đồ.</strong>
+      Hãy mở file trực tiếp bằng Chrome hoặc Edge với JavaScript được bật.
+    </div>
+  </noscript>
+  <div id="custom-tooltip"></div>
+
+  <!-- Top Navigation & Search -->
+  <div class="topbar">
+    <div class="brand-pill">
+      <button id="btn-toggle-left" class="btn sm" type="button" aria-controls="left-panel" aria-expanded="true" aria-label="Bảng thiết đặt" title="Ẩn/hiện bảng điều khiển">☰</button>
+      <div class="brand-dot"></div>
+      <div>
+        <div class="brand-title">Mindmap kiến thức</div>
+        <div class="brand-sub" id="brand-layout-description"></div>
+      </div>
+    </div>
+
+    <div class="search-wrap">
+      <span class="search-icon">🔍</span>
+      <input id="search-input" class="search-input" type="text" placeholder="Tìm khái niệm, công thức, thiết bị…" autocomplete="off" />
+      <div id="search-results" class="search-results"></div>
+    </div>
+
+    <div class="toolbar-actions">
+      <button id="btn-library" class="btn" type="button">Kho dữ liệu</button>
+      <button id="btn-dive-core" class="btn primary" title="Bay từ vỏ ngoài L6 xuyên qua các lớp vào lõi L0">🚀 Lặn vào lõi</button>
+      <button id="btn-flashcards" class="btn" title="Ôn tập Flashcard Leitner">🃏 Flashcard</button>
+      <button id="btn-reset-cam" class="btn" title="Đặt lại góc nhìn toàn cảnh">⟲ Toàn cảnh</button>
+      <button id="btn-snowflake-index" class="btn" type="button" hidden>Danh mục</button>
+    </div>
+  </div>
+
+  <!-- Left Control & Skills Panel -->
+  <aside id="left-panel" class="left-panel">
+    <div class="panel-tabs" role="tablist" aria-label="Thiết đặt mindmap">
+      <button id="settings-explore" type="button" class="panel-tab active" role="tab" aria-selected="true" aria-controls="tab-explore" data-tab="explore">3D &amp; Lọc</button>
+      <button id="settings-learn" type="button" class="panel-tab" role="tab" aria-selected="false" aria-controls="tab-learn" tabindex="-1" data-tab="learn">Học tập</button>
+      <button id="settings-export" type="button" class="panel-tab" role="tab" aria-selected="false" aria-controls="tab-export" tabindex="-1" data-tab="export">Xuất</button>
+    </div>
+
+    <!-- TAB 1: EXPLORE & FILTERS -->
+    <div id="tab-explore" class="panel-body" role="tabpanel" aria-labelledby="settings-explore">
+      <div class="section">
+        <div class="section-title">Bố cục không gian 3D</div>
+        <select id="layout-mode" class="select-input">
+          <option value="concentric">Cầu đồng tâm: Tâm L0 → Vỏ L6</option>
+          <option value="snowflake">Mindmap 3D: Rễ cây</option>
+          <option value="mindmap-2d">Mindmap 2D: theo chủ đề</option>
+          <option value="signal">Trục Z: 7 lớp kiến thức (L6 → L0)</option>
+          <option value="cluster">Cụm theo chủ đề (Tag Clusters)</option>
+          <option value="free">Lực tự do (Free 3D Force)</option>
+        </select>
+        <div id="snowflake-controls" hidden>
+          <label class="snowflake-spread-row" for="snowflake-spread">
+            <span>Độ xòe nhánh</span><output id="snowflake-spread-value" for="snowflake-spread">55%</output>
+            <input id="snowflake-spread" type="range" min="0" max="100" value="55" />
+          </label>
+          <div class="snowflake-scope-actions">
+            <button id="snowflake-all" class="btn sm" type="button">Mở tất cả</button>
+            <button id="pwr-main-only" class="btn sm" hidden type="button" aria-pressed="false">Chỉ nhánh chính</button>
+            <button id="snowflake-cross" class="btn sm" type="button" aria-pressed="false">Hiện mọi liên kết</button>
+          </div>
+          <p id="snowflake-scope-count" role="status"></p>
+          <div id="pwr-root-focus"><div id="snowflake-scope-list" aria-label="Chọn chủ đề và lớp"></div></div>
+        </div>
+        <div class="control-row" style="margin-top:8px;">
+          <label style="font-size:11.5px; color:var(--muted); display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input id="chk-shells" type="checkbox" checked /> Hiện lưới mặt cầu đồng tâm
+          </label>
+          <label style="font-size:11.5px; color:var(--muted); display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input id="chk-particles" type="checkbox" checked /> Hạt chảy
+          </label>
+        </div>
+        <div class="control-row" style="margin-top:6px;">
+          <label style="font-size:11.5px; color:var(--accent); display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input id="chk-card-labels" type="checkbox" checked /> Hiện thẻ chữ 3D trên nút
+          </label>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">
+          <span>Độ sâu lớp hiển thị</span>
+          <span id="depth-label" style="color:var(--accent);">L0 – L6</span>
+        </div>
+        <div class="control-row">
+          <select id="depth-dir" class="select-input" style="width:auto; flex:1;">
+            <option value="inward">Từ vỏ vào tâm (L6 → L0)</option>
+            <option value="outward">Từ tâm ra vỏ (L0 → L6)</option>
+          </select>
+        </div>
+        <input id="depth-slider" type="range" min="0" max="6" value="6" style="width:100%;" />
+      </div>
+
+      <div class="section">
+        <div class="section-title">
+          <span>Local Graph quanh nút chọn</span>
+          <span id="local-depth-val" style="color:var(--accent);">Tắt</span>
+        </div>
+        <div class="control-row">
+          <label style="font-size:11.5px; display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input id="chk-local" type="checkbox" /> Bật Local Graph
+          </label>
+          <input id="local-depth" type="range" min="1" max="4" value="2" style="width:110px;" />
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">
+          <span>7 Lớp đồng tâm &amp; Tiến độ</span>
+          <button id="btn-all-layers" class="btn sm">Hiện tất</button>
+        </div>
+        <div id="layer-filters"></div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">
+          <span>Loại liên kết (9 quan hệ)</span>
+          <button id="btn-all-links" class="btn sm">Tất cả</button>
+        </div>
+        <div id="link-type-filters" class="chip-list"></div>
+      </div>
+
+      <div class="section" id="layout-tag-controls">
+        <div class="section-title">
+          <span>Cụm chủ đề (7)</span>
+          <button id="btn-all-tags" class="btn sm">Tất cả</button>
+        </div>
+        <div id="tag-filters" class="chip-list"></div>
+      </div>
+    </div>
+
+    <!-- TAB 2: LEARNING SKILLS -->
+    <div id="tab-learn" class="panel-body" role="tabpanel" aria-labelledby="settings-learn" hidden>
+      <div class="stat-grid">
+        <div class="stat-card"><div id="stat-mastered" class="stat-val">0%</div><div class="stat-lbl">Đã hiểu</div></div>
+        <div class="stat-card"><div id="stat-ready" class="stat-val" style="color:var(--ok);">26</div><div class="stat-lbl">Sẵn sàng học</div></div>
+        <div class="stat-card"><div id="stat-due" class="stat-val" style="color:var(--warn);">0</div><div class="stat-lbl">Thẻ cần ôn</div></div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">
+          <span>Chế độ bản đồ lỗ hổng</span>
+          <label style="font-size:11px; color:var(--ok); cursor:pointer; display:flex; align-items:center; gap:4px;">
+            <input id="chk-gap-mode" type="checkbox" /> Tô sáng tiến độ
+          </label>
+        </div>
+        <div style="font-size:11.5px; color:var(--muted); margin-bottom:6px;">
+          Xanh lục = Đã hiểu • Xanh ngọc sáng = Sẵn sàng học tiếp (đủ nền tảng) • Đỏ mờ = Còn thiếu nền tảng.
+        </div>
+        <button id="btn-reset-progress" class="btn sm" style="width:100%; justify-content:center;">↺ Xóa tiến độ học tập</button>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Lộ trình học từ vỏ L6 vào mục tiêu</div>
+        <select id="path-target-select" class="select-input" style="margin-bottom:6px;"></select>
+        <div style="display:flex; gap:6px;">
+          <button id="btn-calc-lpath" class="btn primary sm" style="flex:1; justify-content:center;">Tính lộ trình tô-pô</button>
+          <button id="btn-clear-highlight" class="btn sm">Xóa vệt</button>
+        </div>
+        <div id="lpath-output" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">Đường đi A ↔ B ("Liên hệ thế nào?")</div>
+        <select id="ab-start" class="select-input" style="margin-bottom:5px;"></select>
+        <select id="ab-end" class="select-input" style="margin-bottom:6px;"></select>
+        <button id="btn-calc-ab" class="btn sm" style="width:100%; justify-content:center;">Tìm cầu nối ngắn nhất</button>
+        <div id="ab-output" style="margin-top:8px;"></div>
+      </div>
+    </div>
+
+    <!-- TAB 3: EXPORT & INFO -->
+    <div id="tab-export" class="panel-body" role="tabpanel" aria-labelledby="settings-export" hidden>
+      <div class="section">
+        <div class="section-title">Xuất sang Obsidian &amp; JSON</div>
+        <p style="font-size:12px; color:var(--muted); margin-bottom:10px;">
+          Mỗi nút sẽ trở thành một file <code>.md</code> độc lập có YAML frontmatter (tầng, tag, công thức) và liên kết <code>[[wikilink]]</code> hai chiều sẵn sàng mở trực tiếp bằng Obsidian.
+        </p>
+        <button id="btn-export-obsidian" class="btn primary" style="width:100%; justify-content:center; margin-bottom:8px;">
+          🗂 Xuất thư mục Obsidian (.zip)
+        </button>
+        <button id="btn-export-json" class="btn" style="width:100%; justify-content:center; margin-bottom:8px;">
+          📄 Xuất dữ liệu đồ thị (.json)
+        </button>
+        <button id="btn-export-settings" class="btn" type="button">Sao lưu thiết đặt (.json)</button>
+      </div>
+      <div class="section">
+        <div class="section-title">Thống kê toàn vẹn đồ thị</div>
+        <div id="graph-audit-box" style="font-size:12px; color:var(--muted); background:rgba(0,0,0,0.25); padding:10px; border-radius:8px; border:1px solid var(--border);"></div>
+      </div>
+      <div class="section">
+        <div class="section-title">Mẹo điều khiển 3D</div>
+        <ul style="padding-left:16px; font-size:11.5px; color:var(--muted); display:flex; flex-direction:column; gap:4px;">
+          <li>Kéo chuột trái: xoay quả cầu 3D</li>
+          <li>Cuộn chuột: phóng to / thu nhỏ xuyên qua các vỏ</li>
+          <li>Kéo chuột phải: dịch chuyển camera</li>
+          <li>Rê chuột vào nút: làm nổi nút và hàng xóm trực tiếp</li>
+          <li>Nhấn vào nút: bay tới nút và mở ghi chú nguyên tử</li>
+        </ul>
+      </div>
+    </div>
+  </aside>
+
+  <dialog id="route-map" class="route-map" aria-labelledby="route-map-title">
+    <header class="route-map-header">
+      <div class="route-map-heading">
+        <h2 id="route-map-title">Mindmap chủ đề</h2>
+        <p id="route-map-domain"></p>
+      </div>
+      <div class="route-map-actions">
+        <button type="button" class="btn" id="route-map-close" aria-label="Đóng mindmap" autofocus>✕</button>
+      </div>
+    </header>
+    <div class="route-map-toolbar">
+      <button type="button" class="btn" id="route-map-fit">Vừa khung</button>
+      <div class="route-map-segment" role="group" aria-label="Thu phóng">
+        <button type="button" class="btn" id="route-map-zoom-out" aria-label="Thu nhỏ">−</button>
+        <button type="button" class="btn" id="route-map-zoom-in" aria-label="Phóng to">+</button>
+      </div>
+      <button type="button" class="btn" id="route-map-all" hidden>Hiện tất cả nhánh</button>
+      <button type="button" class="btn" id="route-map-overview" hidden>Thu về chủ đề</button>
+      <p id="route-map-count" class="route-map-count" aria-live="polite"></p>
+    </div>
+    <div class="route-map-content">
+      <div id="route-map-stage" class="route-map-stage" tabindex="0" aria-label="Sơ đồ theo chủ đề" aria-describedby="route-map-help">
+        <canvas id="route-map-lines" aria-hidden="true"></canvas>
+        <div id="route-map-nodes"></div>
+      </div>
+      <aside id="route-map-details" class="route-map-details" aria-labelledby="route-map-note-title" hidden>
+        <div class="route-map-note-header">
+          <p id="route-map-note-id"></p>
+          <button type="button" class="btn sm" id="route-map-note-close" aria-label="Đóng xem nhanh">✕</button>
+        </div>
+        <h3 id="route-map-note-title"></h3>
+        <p id="route-map-note-essence"></p>
+        <div class="route-map-note-actions">
+          <button type="button" class="btn" id="route-map-note-open">Mở ghi chú đầy đủ</button>
+          <button type="button" class="btn" id="route-map-focus" hidden>Chỉ nhánh này</button>
+        </div>
+      </aside>
+    </div>
+    <footer id="route-map-help" class="route-map-help">
+      <span>Kéo nền để di chuyển, cuộn để thu phóng.</span>
+    </footer>
+  </dialog>
+
+  <dialog id="snowflake-index" aria-labelledby="snowflake-index-title">
+    <header><div><h2 id="snowflake-index-title">Danh mục khái niệm</h2><p></p></div>
+      <button type="button" class="btn" id="snowflake-index-close" aria-label="Đóng danh mục" autofocus>✕</button>
+    </header>
+    <div id="snowflake-index-list"></div>
+  </dialog>
+  <!-- Right Obsidian Atomic Note Panel -->
+  <aside id="right-panel" class="right-panel">
+    <div class="note-header">
+      <div class="note-header-top">
+        <div>
+          <div id="note-id-line" style="font-size:11px; color:var(--accent); font-family:'JetBrains Mono',monospace;"></div>
+          <div id="note-title" class="note-title">Chọn một nút trên quả cầu 3D</div>
+      <div id="note-english-title" style="color:var(--muted);font-size:11px;"></div>
+        </div>
+        <button id="btn-close-right" class="btn sm" title="Đóng ghi chú">✕</button>
+      </div>
+      <div id="note-badges" class="note-badges"></div>
+      <div style="display:flex; gap:6px; margin-top:9px; flex-wrap:wrap;">
+        <button id="btn-toggle-mastered" class="btn sm">○ Đánh dấu Đã hiểu</button>
+        <button id="btn-feynman" class="btn sm">🧠 Kiểm tra Feynman</button>
+        <button id="pwr-collapse-note" class="btn sm" type="button" hidden>Thu gọn nhánh</button>
+        <button id="btn-path-to-this" class="btn sm">🧭 Lộ trình tới đây</button>
+      </div>
+    </div>
+    <div id="note-body" class="note-body"></div>
+  </aside>
+
+  <!-- Bottom Quick Layer Navigation -->
+  <div id="bottom-nav" class="bottom-nav"></div>
+
+  <!-- Feynman Modal -->
+  <div id="modal-feynman" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <div style="font-size:11px; color:var(--accent); text-transform:uppercase; font-weight:700;">Kiểm tra Feynman</div>
+          <div id="feynman-node-name" style="font-size:15px; font-weight:700;"></div>
+        </div>
+        <button id="btn-close-feynman" class="btn sm">✕</button>
+      </div>
+      <p style="font-size:12px; color:var(--muted); margin-bottom:8px;">
+        Hãy giải thích lại khái niệm này bằng ngôn ngữ đơn giản nhất của riêng bạn (như đang giảng cho một người mới), sau đó đối chiếu với "Bản chất" chuẩn:
+      </p>
+      <textarea id="feynman-text" class="feynman-input" placeholder="Nhập lời giải thích của bạn tại đây..."></textarea>
+      <div style="display:flex; gap:8px; margin-top:10px;">
+        <button id="btn-feynman-compare" class="btn primary">So sánh với Bản chất</button>
+        <button id="btn-feynman-pass" class="btn success" style="display:none;">✓ Tôi đã hiểu thấu (Đánh dấu Đã hiểu)</button>
+      </div>
+      <div id="feynman-answer" style="display:none; margin-top:12px;"></div>
+    </div>
+  </div>
+
+  <!-- Flashcard Leitner Modal -->
+  <div id="modal-flashcards" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <div style="font-size:11px; color:var(--warn); text-transform:uppercase; font-weight:700;">Flashcard • Lặp lại ngắt quãng (Leitner 5 Hộp)</div>
+          <div id="fc-status" style="font-size:12px; color:var(--muted);"></div>
+        </div>
+        <button id="btn-close-fc" class="btn sm">✕</button>
+      </div>
+      <div class="control-row">
+        <select id="fc-layer-filter" class="select-input" style="max-width:240px;">
+          <option value="all">Tất cả các lớp (L0–L6)</option>
+          <option value="6">Chỉ Vỏ L6 (Nền tảng)</option>
+          <option value="5">Chỉ Lớp 5 (Đại lượng)</option>
+          <option value="4">Chỉ Lớp 4 (Vi tố)</option>
+          <option value="3">Chỉ Lớp 3 (Định luật)</option>
+          <option value="2">Chỉ Lớp 2 (Hệ thống &amp; Mô hình)</option>
+          <option value="1">Chỉ Lớp 1 (Chuyên gia)</option>
+          <option value="0">Chỉ Tâm L0</option>
+        </select>
+        <span id="fc-box-badge" class="badge">Hộp 1</span>
+      </div>
+      <div class="flashcard-box">
+        <div id="fc-node-label" style="font-size:11px; color:var(--accent); font-weight:600;"></div>
+        <div id="fc-question" style="font-size:14.5px; font-weight:600; color:#f8fafc;"></div>
+        <div id="fc-answer" style="display:none; padding-top:12px; border-top:1px solid var(--border); font-size:13px; color:#a7f3d0;"></div>
+      </div>
+      <div style="display:flex; gap:8px; justify-content:space-between; flex-wrap:wrap;">
+        <button id="btn-fc-reveal" class="btn primary" style="flex:1; justify-content:center;">👁 Hiện đáp án</button>
+        <button id="btn-fc-again" class="btn" style="display:none; flex:1; justify-content:center; border-color:var(--danger); color:#fca5a5;">✕ Chưa nhớ (Về Hộp 1)</button>
+        <button id="btn-fc-good" class="btn success" style="display:none; flex:1; justify-content:center;">✓ Đã nhớ (Lên hộp tiếp)</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+
+
+  <dialog id="data-library" class="data-library" aria-labelledby="library-title">
+    <header><h2 id="library-title">Kho dữ liệu</h2><form method="dialog"><button class="btn" type="submit">Đóng</button></form></header>
+    <section aria-labelledby="contribute-title">
+      <h3 id="contribute-title">Đóng góp Mindmap</h3>
+      <a class="btn" href="https://github.com/hoangherokar98/mindmap-3d-buc-xa/issues/new?template=mau.md" target="_blank" rel="noopener">Góp mẫu</a>
+      <a class="btn" href="https://github.com/hoangherokar98/mindmap-3d-buc-xa/issues/new?template=noi-dung.md" target="_blank" rel="noopener">Góp nội dung</a>
+      <a class="btn" href="https://github.com/hoangherokar98/mindmap-3d-buc-xa/issues/new?template=yeu-cau.md" target="_blank" rel="noopener">Yêu cầu chủ đề</a>
+    </section>
+    <section>
+      <h3>Bộ kiến thức</h3>
+      <label for="dataset-select">Chọn bộ dữ liệu</label>
+      <select id="dataset-select"></select>
+      <p id="dataset-info"></p>
+      <button id="select-dataset" class="btn primary" type="button">Mở bộ dữ liệu</button>
+    </section>
+    <section>
+      <h3>Nhập dữ liệu và thiết đặt</h3>
+      <button id="btn-import-dataset" class="btn" type="button">Nhập dữ liệu JSON</button>
+      <button id="btn-import-settings" class="btn" type="button">Khôi phục bản sao lưu</button>
+      <input id="import-dataset" type="file" accept=".json,application/json" hidden>
+      <input id="import-settings" type="file" accept=".json,application/json" hidden>
+      <p id="library-status" role="status"></p>
+    </section>
+  </dialog>
+</body>
+</html>

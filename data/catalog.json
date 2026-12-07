@@ -1,0 +1,15 @@
+{
+  "defaultId": "pwr",
+  "datasets": [
+    {
+      "id": "pwr",
+      "title": "Vùng hoạt PWR",
+      "file": "pwr.json"
+    },
+    {
+      "id": "radiation",
+      "title": "Ghi nhận và Đo lường Bức xạ",
+      "file": "radiation.json"
+    }
+  ]
+}

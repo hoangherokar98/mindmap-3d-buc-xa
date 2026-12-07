@@ -1,0 +1,42 @@
+  #startup-message {
+    position: fixed; z-index: 200; inset: auto 12px 12px; margin: 0 auto; width: fit-content;
+    padding: 12px 16px; border: 1px solid #395574; border-radius: 8px;
+    color: #e0eaf5; background: #132235; line-height: 1.5;
+  }
+  #startup-message[hidden], .data-library [hidden] { display: none; }
+  #startup-message a { color: #83ddff; }
+  .data-library {
+    max-height: calc(100dvh - 30px); width: min(510px, calc(100vw - 30px)); margin: auto;
+    padding: 16px; color: #edf5fd; background: #101c2c;
+    border: 1px solid #3e5773; border-radius: 12px; overflow: auto;
+  }
+  .data-library::backdrop { background: #050b16b8; }
+  .data-library header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .data-library h2 { font-size: 18px; }
+  .data-library h3 { font-size: 14px; }
+  .data-library section { display: grid; gap: 8px; border-top: 1px solid #30465c; margin-top: 13px; padding-top: 12px; }
+  .data-library select {
+    padding: 7px; width: 100%; background: #131f31; color: inherit; border: 1px solid #405974; border-radius: 6px; font: inherit;
+  }
+  .data-library p { color: #a9bdd3; font-size: 12px; line-height: 1.5; }
+  .data-library :focus-visible { outline: 2px solid #83ddff; outline-offset: 2px; }
+  #library-status:empty { display: none; }
+  .left-panel, .right-panel { top: var(--panel-top, 58px); }
+  .right-panel:not(.open) { transform: translateX(calc(100% + 18px)); visibility: hidden; pointer-events: none; }
+  .left-panel.collapsed { visibility: hidden; pointer-events: none; }
+  .panel-tab { background: transparent; border: 0; border-bottom: 2px solid transparent; font: inherit; font-size: 0.8rem; }
+  .panel-tab:focus-visible { outline: 2px solid #83ddff; outline-offset: -3px; }
+  @media (max-width: 768px) {
+    .topbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 5px; }
+    .brand-pill { min-width: 0; padding: 4px 6px; }
+    .brand-pill > div:last-child { min-width: 0; }
+    .brand-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .search-wrap { min-width: 0; max-width: none; }
+    .search-input { padding-block: 6px; }
+    .toolbar-actions { grid-column: 1 / -1; width: 100%; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+    .toolbar-actions > * { flex: 0 0 auto; }
+    .left-panel { width: min(296px, calc(100vw - 24px)); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .left-panel, .right-panel { transition: none; }
+  }

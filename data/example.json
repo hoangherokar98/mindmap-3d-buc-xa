@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "vi-du-phep-do",
+  "meta": {
+    "title": "Kết quả phép đo",
+    "defaultLayout": "snowflake",
+    "branchLayout": "snowflake",
+    "tags": [
+      { "id": "do-luong", "name": "Đo lường", "color": "#38bdf8" }
+    ]
+  },
+  "nodes": [
+    {
+      "id": "ket-qua",
+      "name": "Báo cáo kết quả đo",
+      "layer": 0,
+      "tags": ["do-luong"],
+      "essence": "Một kết quả cần giá trị, đơn vị và thông tin về độ không đảm bảo.",
+      "prereqs": ["gia-tri", "don-vi"],
+      "quiz": { "question": "Kết quả cần ghi kèm gì?", "answer": "Đơn vị và độ không đảm bảo phù hợp." }
+    },
+    {
+      "id": "gia-tri",
+      "name": "Giá trị đo",
+      "layer": 2,
+      "tags": ["do-luong"],
+      "essence": "Giá trị thu được từ một phép đo."
+    },
+    {
+      "id": "don-vi",
+      "name": "Đơn vị đo",
+      "layer": 6,
+      "tags": ["do-luong"],
+      "essence": "Đơn vị cho phép diễn giải và so sánh giá trị đo."
+    }
+  ],
+  "links": [
+    { "source": "ket-qua", "target": "gia-tri", "type": "depends-on", "label": "cần giá trị" },
+    { "source": "ket-qua", "target": "don-vi", "type": "depends-on", "label": "cần đơn vị" }
+  ]
+}

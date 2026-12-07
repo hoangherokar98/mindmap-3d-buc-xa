@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Dữ liệu Mindmap 3D",
+  "type": "object",
+  "required": ["nodes"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "id": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "meta": {
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "domain": { "type": "string" },
+        "shortTitle": { "type": "string" },
+        "branchLayout": { "enum": ["snowflake", "tree"] },
+        "defaultLayout": { "enum": ["concentric", "snowflake", "signal", "cluster", "free"] },
+        "signalStages": { "type": "array", "items": { "type": "string" } },
+        "tags": { "type": "array", "items": { "$ref": "#/$defs/topic" } },
+        "linkTypes": { "type": "array", "items": { "$ref": "#/$defs/linkType" } }
+      }
+    },
+    "nodes": {
+      "type": "array", "minItems": 1, "maxItems": 1200,
+      "items": { "$ref": "#/$defs/node" },
+      "contains": { "required": ["layer"], "properties": { "layer": { "const": 0 } } },
+      "minContains": 1, "maxContains": 1
+    },
+    "links": {
+      "type": "array", "maxItems": 18000,
+      "items": { "$ref": "#/$defs/link" }
+    },
+    "settings": { "type": "object", "description": "Thiết đặt tùy chọn được kèm theo khi xuất JSON." },
+    "userProgress": { "type": "object", "description": "Dấu Đã hiểu và lịch ôn tập của dataset." }
+  },
+  "$defs": {
+    "topic": {
+      "type": "object", "required": ["id"],
+      "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "color": { "$ref": "#/$defs/color" } }
+    },
+    "linkType": {
+      "type": "object", "required": ["type"],
+      "properties": { "type": { "type": "string" }, "name": { "type": "string" }, "color": { "$ref": "#/$defs/color" } }
+    },
+    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+    "node": {
+      "type": "object", "required": ["id", "name", "layer"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "name": { "type": "string", "minLength": 1 },
+        "layer": { "type": "integer", "minimum": 0, "maximum": 6 },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "branch": { "type": "string" },
+        "parentId": { "type": ["string", "null"] },
+        "prereqs": { "type": "array", "items": { "type": "string" } },
+        "en": { "type": "string" },
+        "essence": { "type": "string" },
+        "definition": { "type": "string" },
+        "formula": { "type": "string" },
+        "example": { "type": "string" },
+        "misconception": { "type": "string" },
+        "signalStage": { "type": ["integer", "null"] },
+        "needsVerification": { "type": "boolean" },
+        "explain": {
+          "type": "object",
+          "properties": { "beginner": { "type": "string" }, "student": { "type": "string" }, "expert": { "type": "string" } }
+        },
+        "quiz": {
+          "type": "object",
+          "properties": { "question": { "type": "string" }, "answer": { "type": "string" } }
+        }
+      }
+    },
+    "link": {
+      "type": "object", "required": ["source", "target"],
+      "properties": { "source": { "type": "string" }, "target": { "type": "string" }, "type": { "type": "string" }, "label": { "type": "string" } }
+    }
+  }
+}
